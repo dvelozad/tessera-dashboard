@@ -1,0 +1,13 @@
+[Unit]
+Description=Tessera: build 3D previews for trajectories that lack one
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/deo/Documents/tessera-dashboard
+ExecStart=/home/deo/.venvs/tessera-py312/bin/python -m mddatalake.cli.main previews --limit 120 --no-retry-failed
+StandardOutput=append:/home/deo/.local/share/tessera/logs/previews.log
+StandardError=append:/home/deo/.local/share/tessera/logs/previews.log
+# Previews download a structure and read a trajectory head; give them room.
+TimeoutStartSec=7200
+Nice=10
+IOSchedulingClass=idle

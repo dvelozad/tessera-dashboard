@@ -1,0 +1,12 @@
+[Unit]
+Description=Tessera: fill in atom counts and composition for blank systems
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/deo/Documents/tessera-dashboard
+ExecStart=/home/deo/.venvs/tessera-py312/bin/python -u scripts/backfill_system_atoms.py
+StandardOutput=append:/home/deo/.local/share/tessera/logs/backfill-atoms.log
+StandardError=append:/home/deo/.local/share/tessera/logs/backfill-atoms.log
+TimeoutStartSec=7200
+Nice=10
+IOSchedulingClass=idle
