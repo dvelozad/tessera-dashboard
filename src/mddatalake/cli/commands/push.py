@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import typer
 from rich.console import Console
 
 console = Console()
@@ -60,8 +61,15 @@ async def push_command(
     record_path: Path | None = None,
     source_label: str | None = None,
     analyze: bool = False,
+    entry_kind: str | None = None,
 ) -> Path:
     """Parse a run, upload its blobs to the cold tier, and emit a record."""
+    kind = (entry_kind or "").strip().lower()
+    if kind not in ("simulation", "inputs"):
+        raise typer.BadParameter(
+            "--kind is required and must be 'simulation' or 'inputs'"
+        )
+    entry_kind = kind
     from mddatalake.core.config import settings
     from mddatalake.ingestion.scenario_detector import ScenarioDetector
     from mddatalake.parsers import GromacsParser, LammpsParser, detect_engine
@@ -196,9 +204,10 @@ async def push_command(
         "project": project_name,
         "run": run_name,
         "description": description,
+        "entry_kind": entry_kind,
         "source": source,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "metadata": _jsonable(metadata),
+        "metadata": _jsonable({**metadata, "entry_kind": entry_kind}),
         "artifacts": artifacts,
         "analyses": analyses,
         "analysis_note": analysis_note,

@@ -113,7 +113,7 @@ export const DatalakePage: React.FC = () => {
   const [engines, setEngines] = useState<string[]>([]);
   const [methods, setMethods] = useState<MethodCode[]>([]);
   const [minQ, setMinQ] = useState(0);
-  const [hasTrajectory, setHasTrajectory] = useState(false);
+  const [kindFilter, setKindFilter] = useState<'all' | 'simulation' | 'inputs'>('all');
   const [view, setView] = useState<View>('table');
   const [groupBy, setGroupBy] = useState<GroupBy>('project');
   const [density, setDensity] = useState<Density>('comfortable');
@@ -164,9 +164,12 @@ export const DatalakePage: React.FC = () => {
       if (engines.length && !engines.includes(engineBucket(run.engine?.name))) return false;
       if (methods.length && !methods.includes(methodOf(run.simulation_method))) return false;
       if ((run.completeness_score ?? 0) < minQ) return false;
-      // A run without a trajectory cannot be rendered or analysed; separating
-      // those is the difference between a simulation and a bundle of inputs.
-      if (hasTrajectory && !((run.artifact_counts?.trajectory ?? 0) > 0)) return false;
+      // A simulation renders; a bundle of inputs is filed to be read. The
+      // kind is recorded on the run, falling back to what it actually holds.
+      if (kindFilter !== 'all') {
+        const kind = run.entry_kind || ((run.artifact_counts?.trajectory ?? 0) > 0 ? 'simulation' : 'inputs');
+        if (kind !== kindFilter) return false;
+      }
       return true;
     });
 
@@ -176,11 +179,11 @@ export const DatalakePage: React.FC = () => {
       return Number.isNaN(value) ? -Infinity : value;
     };
     return rows.sort((a, b) => (newestFirst ? time(b) - time(a) : time(a) - time(b)));
-  }, [searched, engines, methods, minQ, hasTrajectory, projectFilter, newestFirst]);
+  }, [searched, engines, methods, minQ, kindFilter, projectFilter, newestFirst]);
 
   const projectCount = new Set(filtered.map((r) => r.project_name)).size;
   const ensembleCount = new Set(filtered.map((r) => r.ensemble).filter(Boolean)).size;
-  const activeCount = engines.length + methods.length + (minQ ? 1 : 0) + (projectFilter ? 1 : 0) + (hasTrajectory ? 1 : 0);
+  const activeCount = engines.length + methods.length + (minQ ? 1 : 0) + (projectFilter ? 1 : 0) + (kindFilter !== 'all' ? 1 : 0);
   const hasActive = activeCount > 0;
 
   const perPage = 20;
@@ -268,9 +271,10 @@ export const DatalakePage: React.FC = () => {
             {(() => {
               const trajectories = run.artifact_counts?.trajectory ?? 0;
               const inputs = run.artifact_counts?.input ?? 0;
-              const label = trajectories > 0 ? `traj ×${trajectories}` : inputs > 0 ? 'inputs only' : null;
+              const isInputBundle = run.entry_kind === 'inputs' || (run.entry_kind !== 'simulation' && trajectories === 0);
+              const label = isInputBundle ? 'inputs only' : trajectories > 0 ? `traj ×${trajectories}` : null;
               if (!label) return null;
-              const isTrajectory = trajectories > 0;
+              const isTrajectory = !isInputBundle && trajectories > 0;
               return (
                 <span
                   title={
@@ -514,19 +518,27 @@ export const DatalakePage: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={EYEBROW}>Contents</span>
-              <FilterCheck
-                checked={hasTrajectory}
-                onClick={() => setHasTrajectory((value) => !value)}
-                label="Has a trajectory"
-                count={searched.filter((r) => (r.artifact_counts?.trajectory ?? 0) > 0).length}
-              />
-              <FilterCheck
-                checked={!hasTrajectory}
-                onClick={() => setHasTrajectory(false)}
-                label="Everything"
-                count={searched.length}
-              />
+              <span style={EYEBROW}>Entry kind</span>
+              {([
+                ['all', 'Everything'],
+                ['simulation', 'Simulations'],
+                ['inputs', 'Inputs only'],
+              ] as const).map(([value, label]) => (
+                <FilterCheck
+                  key={value}
+                  checked={kindFilter === value}
+                  onClick={() => setKindFilter(value)}
+                  label={label}
+                  count={
+                    value === 'all'
+                      ? searched.length
+                      : searched.filter((r) => {
+                          const kind = r.entry_kind || ((r.artifact_counts?.trajectory ?? 0) > 0 ? 'simulation' : 'inputs');
+                          return kind === value;
+                        }).length
+                  }
+                />
+              ))}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

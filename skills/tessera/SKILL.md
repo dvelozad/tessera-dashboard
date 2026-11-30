@@ -127,6 +127,7 @@ entry has all of the following:
 | input deck (`in.*`, `run.lmp`, `.mdp`) | ensemble, thermostat, force field, timestep | copy it into the run directory before pushing |
 | data / topology (`.lmp`, `data.*`, `.tpr`, `.gro`) | atom count, composition, 3D preview | same |
 | trajectory | preview and structural analyses | if there is none, push the rest anyway and label it `no-trajectory` |
+| **entry kind** (`--kind`) | an input bundle has no trajectory and must never be rendered; a simulation has one | pass `--kind simulation` or `--kind inputs` — the push is refused without it |
 | **unit system** (`units`) | a timestep is a bare number without it: 1 fs in `real`, 1 ps in `metal`, 1 τ in `lj` | read it from the input deck's `units` line; `tessera-ctl` sends it with `--set units=<system>` |
 | reduced units: σ and τ | `lj` runs carry no intrinsic length or time; without `lj_length_nm` and `lj_time_ps` the simulated time and every obleas analysis are meaningless | `--set lj_length_nm=0.34 lj_time_ps=2.0` |
 | **stage / campaign** | which part of the protocol this run is (equilibrium, ET, production, …) | create the campaign on the project and move the run into it |

@@ -391,6 +391,16 @@ async def get_trajectory_preview(
     """
     from mddatalake.storage import get_storage_backend
 
+    # An input bundle is filed to be read, not rendered: say so instead of
+    # spending a download and an extraction on it.
+    kind = (
+        await db.execute(
+            select(SimulationRun.entry_kind).where(SimulationRun.id == run_id)
+        )
+    ).scalar_one_or_none()
+    if kind == "inputs":
+        raise HTTPException(404, "This entry is an input bundle; it has no trajectory to render")
+
     # Find trajectory artifact
     from mddatalake.core.enums import ArtifactType
 

@@ -93,6 +93,11 @@ def push(
     analyze: bool = typer.Option(
         True, "--analyze/--no-analyze", help="Run obleas analyses on the data host"
     ),
+    entry_kind: str = typer.Option(
+        ...,
+        "--kind",
+        help="Required: 'simulation' (has a trajectory) or 'inputs' (a bundle to read)",
+    ),
 ):
     """
     Upload a run to the cold tier from the machine that holds it.
@@ -115,6 +120,7 @@ def push(
             record_path=record,
             source_label=source,
             analyze=analyze,
+            entry_kind=entry_kind,
         )
     )
 

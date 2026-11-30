@@ -76,6 +76,11 @@ class SimulationRun(Base):
         Enum(LammpsAtomStyle, name="lammps_atom_style", values_callable=lambda x: [e.value for e in x]), index=True
     )
 
+    # Whether this entry is a simulation to be rendered and analysed, or a
+    # bundle of inputs and gates that exists to be read. Renders nothing when
+    # it is 'inputs'; required when filing.
+    entry_kind: Mapped[str | None] = mapped_column(String(20))
+
     # Thermodynamic State Points
     temperature_target: Mapped[float | None] = mapped_column(Float)
     pressure_target: Mapped[float | None] = mapped_column(Float)

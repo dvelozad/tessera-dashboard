@@ -136,6 +136,9 @@ export const ProjectsPage: React.FC = () => {
   const [newDesc, setNewDesc] = useState('');
   const [busy, setBusy] = useState(false);
   const [hoverId, setHoverId] = useState<number | null>(null);
+  // The header must not eat the screen: the description is clamped to two
+  // lines and expanded on request.
+  const [descOpen, setDescOpen] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const [editingRun, setEditingRun] = useState<ProjectRun | null>(null);
   // Run-table columns are draggable; widths persist per browser.
@@ -881,14 +884,14 @@ export const ProjectsPage: React.FC = () => {
 
           {active && (
             <>
-              <div style={{ flex: 'none', padding: '18px 24px 14px', display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto' }}>
+              <div style={{ flex: '0 1 auto', minHeight: 0, padding: '14px 24px 10px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--fg-muted)' }}>
                   projects / {active.name}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px 16px', flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <h1 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.15 }}>
+                      <h1 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: 24, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.15 }}>
                         {active.name}
                       </h1>
                       <span
@@ -906,11 +909,44 @@ export const ProjectsPage: React.FC = () => {
                         {active.is_public ? 'Public' : 'Private'}
                       </span>
                     </div>
-                    <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: 'var(--fg-muted)', maxWidth: 'none' }}>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                        color: 'var(--fg-muted)',
+                        maxWidth: 'none',
+                        ...(descOpen
+                          ? {}
+                          : {
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical' as const,
+                              overflow: 'hidden',
+                            }),
+                      }}
+                    >
                       {active.description || 'No description yet.'}
                     </p>
+                    {(active.description?.length ?? 0) > 160 && (
+                      <button
+                        onClick={() => setDescOpen((open) => !open)}
+                        style={{
+                          all: 'unset',
+                          cursor: 'pointer',
+                          alignSelf: 'flex-start',
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: 11,
+                          color: 'var(--fg-link)',
+                          textDecoration: 'underline',
+                          textUnderlineOffset: 2,
+                        }}
+                      >
+                        {descOpen ? 'Show less' : 'Show full description'}
+                      </button>
+                    )}
                     {active.keywords?.length > 0 && (
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', overflowX: 'auto', marginTop: 2, scrollbarWidth: 'none' }}>
                         {active.keywords.map((keyword) => (
                           <span
                             key={keyword}
@@ -921,6 +957,8 @@ export const ProjectsPage: React.FC = () => {
                               border: '1px solid var(--border-default)',
                               borderRadius: 4,
                               color: 'var(--fg-muted)',
+                              whiteSpace: 'nowrap',
+                              flex: 'none',
                             }}
                           >
                             {keyword}

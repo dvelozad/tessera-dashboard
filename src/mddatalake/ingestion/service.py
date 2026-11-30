@@ -403,6 +403,21 @@ class IngestionService:
                 logger.warning(f"Dropping out-of-range {field}={value} for {run_name}")
                 metadata[field] = None
 
+        # A record may state what it is; otherwise the files decide. An entry
+        # with a trajectory is a simulation, one without is an input bundle.
+        entry_kind = metadata.get("entry_kind")
+        if entry_kind not in ("simulation", "inputs"):
+            # A single-frame reference dump (``*_frame.trr``) is an input, not
+            # a trajectory: it exists so a gate can be checked, not to be
+            # played back.
+            has_trajectory = any(
+                str(item.get("artifact_type", "")).lower() == "trajectory"
+                and "_frame." not in str(item.get("file_name", "")).lower()
+                for item in artifacts_data
+            )
+            entry_kind = "simulation" if has_trajectory else "inputs"
+        metadata["entry_kind"] = entry_kind
+
         run = SimulationRun(
             project_id=project.id,
             system_id=system.id,
@@ -423,6 +438,7 @@ class IngestionService:
             pressure_target=metadata.get("pressure_target"),
             timestep=metadata.get("timestep"),
             n_steps=metadata.get("n_steps"),
+            entry_kind=entry_kind,
             units=metadata.get("units"),
             lj_length_nm=metadata.get("lj_length_nm"),
             lj_time_ps=metadata.get("lj_time_ps"),

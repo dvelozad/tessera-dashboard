@@ -266,11 +266,56 @@ export const RunDetailPage: React.FC = () => {
           <div className="rdp-viewer">
             <div className="rdp-viewer__stage">
               <div className="rdp-viewer__pattern" />
-              <SimulationPreview
-                runId={parseInt(runId || '0')}
-                height={narrow ? 200 : 400}
-                totalTime={run.total_time}
-              />
+              {/* An input bundle has nothing to render, so it gets no viewer
+                  and no pointless request: it says what it is instead. */}
+              {run.entry_kind === 'inputs' ? (
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 10,
+                    padding: 24,
+                    textAlign: 'center',
+                  }}
+                >
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.55)' }}>
+                    INPUT BUNDLE
+                  </span>
+                  <span style={{ fontSize: 15, color: '#fff', maxWidth: '38ch', lineHeight: 1.5 }}>
+                    This entry holds inputs, decks and gates rather than a simulation —
+                    there is no trajectory to render.
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
+                    {artifacts.length} file{artifacts.length === 1 ? '' : 's'} in the Artifacts tab
+                  </span>
+                  <button
+                    onClick={() => setSectionTab(2)}
+                    style={{
+                      all: 'unset',
+                      cursor: 'pointer',
+                      marginTop: 4,
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 12,
+                      color: '#fff',
+                      border: '1px solid rgba(255,255,255,0.5)',
+                      borderRadius: 4,
+                      padding: '5px 12px',
+                    }}
+                  >
+                    Open the files
+                  </button>
+                </div>
+              ) : (
+                <SimulationPreview
+                  runId={parseInt(runId || '0')}
+                  height={narrow ? 200 : 400}
+                  totalTime={run.total_time}
+                />
+              )}
             </div>
           </div>
         </div>

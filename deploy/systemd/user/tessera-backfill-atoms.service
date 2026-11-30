@@ -2,6 +2,9 @@
 Description=Tessera: fill in atom counts and composition for blank systems
 
 [Service]
+# Scratch on the data volume: /tmp is tmpfs, and a few concurrent
+# trajectory extractions can exhaust it (ENOSPC lost previews once already).
+Environment=TMPDIR=/run/media/deo/Games/tessera/tmp
 Type=oneshot
 WorkingDirectory=/home/deo/Documents/tessera-dashboard
 ExecStart=/home/deo/.venvs/tessera-py312/bin/python -u scripts/backfill_system_atoms.py

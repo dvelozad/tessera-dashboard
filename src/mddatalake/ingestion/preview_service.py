@@ -67,6 +67,14 @@ class PreviewExtractionService:
                 await self.db.commit()
                 return False
 
+            # An input bundle is never rendered.
+            await self.db.refresh(artifact, ["simulation_run"])
+            if getattr(artifact.simulation_run, "entry_kind", None) == "inputs":
+                artifact.preview_status = "n/a"
+                artifact.preview_error_message = "Input bundle: nothing to render"
+                await self.db.commit()
+                return False
+
             # Check file size. Above the threshold we do not give up: a preview
             # only needs the opening frames, so fetch the head of the file
             # instead of downloading tens of gigabytes.

@@ -2,6 +2,9 @@
 Description=Tessera: build 3D previews for trajectories that lack one
 
 [Service]
+# Scratch on the data volume: /tmp is tmpfs, and a few concurrent
+# trajectory extractions can exhaust it (ENOSPC lost previews once already).
+Environment=TMPDIR=/run/media/deo/Games/tessera/tmp
 Type=oneshot
 WorkingDirectory=/home/deo/Documents/tessera-dashboard
 ExecStart=/home/deo/.venvs/tessera-py312/bin/python -m mddatalake.cli.main previews --limit 120 --no-retry-failed

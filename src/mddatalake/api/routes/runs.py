@@ -91,6 +91,8 @@ class UpdateRunRequest(BaseModel):
     cutoff_vdw: float | None = None
     slurm_job_id: str | None = None
     compute_node: str | None = None
+    # Whether this entry is a simulation to render or a bundle to read.
+    entry_kind: str | None = None
     # Unit system and, for reduced units, the σ/τ mapping.
     units: str | None = None
     lj_length_nm: float | None = None
@@ -276,6 +278,7 @@ async def list_runs(
                 "group_id": run.group_id,
                 "group_name": run.group.name if run.group else None,
                 "tags": sorted(t.tag_name for t in run.tags),
+                "entry_kind": run.entry_kind,
                 "artifact_counts": counts_by_run.get(run.id, {}),
                 "ensemble": run.ensemble.value,
                 "simulation_method": run.simulation_method.value if run.simulation_method else None,
@@ -356,6 +359,7 @@ async def get_run(run_id: int, db: AsyncSession = Depends(get_db)) -> dict[str, 
         "total_time": run.total_time,
         "lj_length_nm": run.lj_length_nm,
         "lj_time_ps": run.lj_time_ps,
+        "entry_kind": run.entry_kind,
         "time_is_manual": run.time_is_manual,
         "cutoff_coulomb": run.cutoff_coulomb,
         "cutoff_vdw": run.cutoff_vdw,
@@ -761,6 +765,15 @@ async def update_run(
         if value is None and field in required:
             raise HTTPException(status_code=422, detail=f"{field} cannot be empty")
         setattr(run, field, value)
+
+    if "entry_kind" in provided:
+        kind = (update_data.entry_kind or "").strip().lower()
+        if kind not in ("simulation", "inputs"):
+            raise HTTPException(
+                status_code=422,
+                detail="entry_kind must be 'simulation' or 'inputs'",
+            )
+        run.entry_kind = kind
 
     # The unit system is a string column, validated against the systems the
     # time conversion understands. It cannot be cleared: a run without one
