@@ -171,10 +171,11 @@ async def test_extract_preview_no_topology(
     # Execute
     result = await service.extract_preview(mock_trajectory_artifact)
 
-    # Verify
+    # Verify. A run with no coordinate file at all is not an extraction
+    # failure: it is a run nothing can render, and it says so.
     assert result is False
-    assert mock_trajectory_artifact.preview_status == "failed"
-    assert "Topology artifact not found" in mock_trajectory_artifact.preview_error_message
+    assert mock_trajectory_artifact.preview_status == "n/a"
+    assert "No coordinate file" in mock_trajectory_artifact.preview_error_message
     assert mock_db.commit.called
 
 

@@ -251,6 +251,19 @@ async def list_runs(
     result = await db.execute(stmt)
     runs = result.scalars().all()
 
+    # What each run contains, in one grouped query rather than a count per row.
+    from sqlalchemy import func as sqlfunc
+
+    counts_by_run: dict[int, dict[str, int]] = {}
+    if runs:
+        count_rows = await db.execute(
+            select(Artifact.simulation_run_id, Artifact.artifact_type, sqlfunc.count())
+            .where(Artifact.simulation_run_id.in_([run.id for run in runs]))
+            .group_by(Artifact.simulation_run_id, Artifact.artifact_type)
+        )
+        for run_id, artifact_type, count in count_rows:
+            key = artifact_type.value if hasattr(artifact_type, "value") else str(artifact_type)
+            counts_by_run.setdefault(run_id, {})[key.lower()] = count
     # Convert to dict
     runs_data = []
     for run in runs:
@@ -263,6 +276,7 @@ async def list_runs(
                 "group_id": run.group_id,
                 "group_name": run.group.name if run.group else None,
                 "tags": sorted(t.tag_name for t in run.tags),
+                "artifact_counts": counts_by_run.get(run.id, {}),
                 "ensemble": run.ensemble.value,
                 "simulation_method": run.simulation_method.value if run.simulation_method else None,
                 "particle_insertion": run.particle_insertion,

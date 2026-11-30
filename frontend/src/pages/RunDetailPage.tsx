@@ -13,6 +13,20 @@ import { useIsNarrow } from '@/hooks/useIsNarrow';
 import type { SimulationRun, Artifact, Observable, RunUpdate } from '@/types/visualization';
 import './RunDetailPage.css';
 
+// A run holds a score of files; grouping them by what they are for is the
+// difference between a directory listing and a run you can read.
+const ARTIFACT_GROUPS: { type: string; label: string; hint: string }[] = [
+  { type: 'trajectory', label: 'Trajectories', hint: 'the coordinates over time' },
+  { type: 'topology', label: 'Topologies', hint: 'what the atoms are' },
+  { type: 'input', label: 'Inputs', hint: 'how the run was driven' },
+  { type: 'log', label: 'Logs', hint: 'what happened' },
+  { type: 'energy', label: 'Energy', hint: 'thermodynamic series' },
+  { type: 'checkpoint', label: 'Checkpoints', hint: 'restart state' },
+  { type: 'analysis', label: 'Analysis', hint: 'derived results' },
+  { type: 'other', label: 'Other', hint: 'scripts, tables and supporting files' },
+];
+
+
 const METHOD_COLORS: Record<string, string> = {
   ATOMISTIC: '#2f4ea8',
   H_ADRESS: '#7d3cc6',
@@ -519,29 +533,45 @@ export const RunDetailPage: React.FC = () => {
                   No artifacts found. Click "Upload Files" to add trajectory, topology, or log files.
                 </p>
               ) : (
-                <div className="rdp-artifacts__list">
-                  {artifacts.map((artifact) => (
-                    <div key={artifact.id} className="rdp-artifact-item">
-                      <div>
-                        <div className="rdp-artifact-item__name">{artifact.file_name}</div>
-                        <div className="rdp-artifact-item__meta">
-                          <span className="rdp-artifact-item__chip">{artifact.artifact_type}</span>
-                          <span className="rdp-artifact-item__chip">
-                            {artifact.file_size_bytes
-                              ? `${(artifact.file_size_bytes / 1024 / 1024).toFixed(2)} MB`
-                              : '0.00 MB'}
-                          </span>
+                <div className="rdp-artifacts__groups">
+                  {ARTIFACT_GROUPS.map((group) => {
+                    const members = artifacts
+                      .filter((artifact) => (artifact.artifact_type || 'other').toLowerCase() === group.type)
+                      .sort((a, b) => a.file_name.localeCompare(b.file_name));
+                    if (members.length === 0) return null;
+                    return (
+                      <section key={group.type} className="rdp-artifact-group">
+                        <header className="rdp-artifact-group__header">
+                          <span className="rdp-artifact-group__label">{group.label}</span>
+                          <span className="rdp-artifact-group__count">{members.length}</span>
+                          <span className="rdp-artifact-group__hint">{group.hint}</span>
+                        </header>
+                        <div className="rdp-artifacts__list">
+                          {members.map((artifact) => (
+                            <div key={artifact.id} className="rdp-artifact-item">
+                              <div style={{ minWidth: 0 }}>
+                                <div className="rdp-artifact-item__name">{artifact.file_name}</div>
+                                <div className="rdp-artifact-item__meta">
+                                  <span className="rdp-artifact-item__chip">
+                                    {artifact.file_size_bytes
+                                      ? `${(artifact.file_size_bytes / 1024 / 1024).toFixed(2)} MB`
+                                      : '0.00 MB'}
+                                  </span>
+                                </div>
+                              </div>
+                              <button
+                                className="rdp-artifact-item__dl"
+                                onClick={() => handleDownloadArtifact(artifact.id, artifact.file_name)}
+                                aria-label="Download"
+                              >
+                                <DownloadIcon />
+                              </button>
+                            </div>
+                          ))}
                         </div>
-                      </div>
-                      <button
-                        className="rdp-artifact-item__dl"
-                        onClick={() => handleDownloadArtifact(artifact.id, artifact.file_name)}
-                        aria-label="Download"
-                      >
-                        <DownloadIcon />
-                      </button>
-                    </div>
-                  ))}
+                      </section>
+                    );
+                  })}
                 </div>
               )}
             </div>

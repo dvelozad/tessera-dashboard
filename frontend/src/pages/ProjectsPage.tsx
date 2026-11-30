@@ -906,7 +906,7 @@ export const ProjectsPage: React.FC = () => {
                         {active.is_public ? 'Public' : 'Private'}
                       </span>
                     </div>
-                    <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--fg-muted)', maxWidth: '72ch' }}>
+                    <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: 'var(--fg-muted)', maxWidth: 'none' }}>
                       {active.description || 'No description yet.'}
                     </p>
                     {active.keywords?.length > 0 && (

@@ -110,17 +110,27 @@ class PreviewExtractionService:
                 else:
                     await self.storage.download(artifact.storage_key, trajectory_path)
 
-                # Get topology artifact
-                if not topology_artifact:
-                    topology_artifact = await self._find_topology_artifact(
+                # Get topology artifacts. A run often holds several coordinate
+                # files that do not all describe the trajectory (a solute .gro
+                # beside the system .tpr, say), and a topology may be a .top
+                # with atoms but no coordinates. The candidates are tried in
+                # order until one actually opens with this trajectory.
+                if topology_artifact:
+                    topology_artifacts = [topology_artifact]
+                else:
+                    topology_artifacts = await self._topology_candidates(
                         artifact.simulation_run_id, artifact.file_name
                     )
 
-                if not topology_artifact:
-                    raise ValueError("Topology artifact not found")
-
-                topology_path = temp_dir / topology_artifact.file_name
-                await self.storage.download(topology_artifact.storage_key, topology_path)
+                if not topology_artifacts:
+                    # Nothing in the run can give coordinates: honest, and not
+                    # a failure of the extractor.
+                    artifact.preview_status = "n/a"
+                    artifact.preview_error_message = (
+                        "No coordinate file (tpr/gro/pdb/data) in this run"
+                    )
+                    await self.db.commit()
+                    return False
 
                 # Extract frames
                 output_format = self.config.preview_format
@@ -133,15 +143,38 @@ class PreviewExtractionService:
                 atom_style = artifact.simulation_run.atom_style.value if artifact.simulation_run.atom_style else None
                 atom_type_mapping = artifact.simulation_run.atom_type_mapping
 
-                frames_written = await self._extract_frames(
-                    trajectory_path,
-                    topology_path,
-                    output_path,
-                    engine_name=engine_name,
-                    frame_count=self.config.preview_frame_count,
-                    atom_style=atom_style,
-                    atom_type_mapping=atom_type_mapping,
-                )
+                frames_written = 0
+                last_error: Exception | None = None
+                for candidate in topology_artifacts[:4]:
+                    topology_path = temp_dir / candidate.file_name
+                    try:
+                        await self.storage.download(candidate.storage_key, topology_path)
+                        frames_written = await self._extract_frames(
+                            trajectory_path,
+                            topology_path,
+                            output_path,
+                            engine_name=engine_name,
+                            frame_count=self.config.preview_frame_count,
+                            atom_style=atom_style,
+                            atom_type_mapping=atom_type_mapping,
+                        )
+                        logger.info(
+                            f"Preview built for artifact {artifact.id} "
+                            f"from {candidate.file_name}"
+                        )
+                        break
+                    except Exception as candidate_error:  # noqa: BLE001
+                        last_error = candidate_error
+                        logger.info(
+                            f"Artifact {artifact.id}: {candidate.file_name} did not fit "
+                            f"the trajectory ({candidate_error})"
+                        )
+                        continue
+                else:
+                    raise ValueError(
+                        "No topology in this run matches the trajectory "
+                        f"(last error: {last_error})"
+                    )
                 # Upload the still, and the animation when there is one. Both
                 # share a base name built from their checksums, so a
                 # regenerated preview is always a new pair of blobs.
@@ -523,35 +556,69 @@ class PreviewExtractionService:
     async def _find_topology_artifact(
         self, run_id: int, trajectory_name: str | None = None
     ) -> Artifact | None:
-        """Find the topology that describes the same system as the trajectory.
+        """The best single guess, kept for callers that want one."""
+        candidates = await self._topology_candidates(run_id, trajectory_name)
+        return candidates[0] if candidates else None
 
-        A staged GROMACS run holds many coordinate files: small solute
-        topologies (``BZE.gro``, 16 atoms) next to the system ones
-        (``npt_prod.gro``, 41 600 atoms). Taking the first topology artifact
-        yields a structure that cannot match the trajectory, so prefer the one
-        whose name follows the trajectory's stage, then the largest file.
+    async def _topology_candidates(
+        self, run_id: int, trajectory_name: str | None = None
+    ) -> list[Artifact]:
+        """Find the coordinates that describe the same structure as the trajectory.
+
+        The artifact *type* is not a reliable signal: a GROMACS ``.tpr`` is
+        filed as an input deck although it carries the coordinates, while the
+        file typed ``topology`` may be a ``.top`` force-field definition that
+        no reader can open without a coordinate file. What matters is the
+        format, so candidates are chosen by suffix, best first.
+
+        A staged GROMACS run also holds many coordinate files: small solute
+        structures (``BZE.gro``, 16 atoms) next to the system ones
+        (``npt_prod.gro``, 41 600 atoms). Prefer the one whose name follows the
+        trajectory's stage, then the largest file.
         """
-        from mddatalake.core.enums import ArtifactType
+        # Best first: formats that carry both atoms and coordinates for the
+        # engine, then plain coordinate files.
+        ranked_suffixes = (".tpr", ".gro", ".data", ".lmp", ".pdb", ".psf", ".xyz", ".top")
 
         result = await self.db.execute(
-            select(Artifact)
-            .where(Artifact.simulation_run_id == run_id)
-            .where(Artifact.artifact_type == ArtifactType.TOPOLOGY)
+            select(Artifact).where(Artifact.simulation_run_id == run_id)
         )
-        candidates = list(result.scalars().all())
+        everything = list(result.scalars().all())
+        candidates = [
+            artifact
+            for artifact in everything
+            if Path(artifact.file_name).suffix.lower() in ranked_suffixes
+        ]
+        # A .top alone cannot give coordinates; keep it last so it is only used
+        # when nothing better exists (some LAMMPS runs store their geometry in
+        # a typed-OTHER .lmp).
+        rank = {suffix: index for index, suffix in enumerate(ranked_suffixes)}
+        candidates.sort(
+            key=lambda artifact: rank.get(Path(artifact.file_name).suffix.lower(), 99)
+        )
         if not candidates:
-            return None
+            return []
 
         if trajectory_name:
             stage = Path(trajectory_name).stem
-            for candidate in candidates:
-                if Path(candidate.file_name).stem == stage:
-                    return candidate
-            # LAMMPS names its trajectory traj.* while the topology is data.*,
-            # so a shared prefix is the next best signal.
-            for candidate in candidates:
-                if Path(candidate.file_name).stem.startswith(stage):
-                    return candidate
+            # Names are prefixed per run (``production_p000_..._trajectory``),
+            # so compare the run-specific stem, not the whole filename.
+            def closeness(candidate: Artifact) -> int:
+                stem = Path(candidate.file_name).stem
+                if stem == stage:
+                    return 0
+                if stem.startswith(stage) or stage.startswith(stem):
+                    return 1
+                return 2
 
-        candidates.sort(key=lambda a: a.file_size_bytes or 0, reverse=True)
-        return candidates[0]
+            best = min(closeness(candidate) for candidate in candidates)
+            candidates = [c for c in candidates if closeness(c) == best]
+
+        # Within the best format group, the largest file describes the system.
+        candidates.sort(
+            key=lambda a: (
+                rank.get(Path(a.file_name).suffix.lower(), 99),
+                -(a.file_size_bytes or 0),
+            )
+        )
+        return candidates

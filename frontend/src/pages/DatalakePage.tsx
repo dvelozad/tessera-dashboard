@@ -113,6 +113,7 @@ export const DatalakePage: React.FC = () => {
   const [engines, setEngines] = useState<string[]>([]);
   const [methods, setMethods] = useState<MethodCode[]>([]);
   const [minQ, setMinQ] = useState(0);
+  const [hasTrajectory, setHasTrajectory] = useState(false);
   const [view, setView] = useState<View>('table');
   const [groupBy, setGroupBy] = useState<GroupBy>('project');
   const [density, setDensity] = useState<Density>('comfortable');
@@ -163,6 +164,9 @@ export const DatalakePage: React.FC = () => {
       if (engines.length && !engines.includes(engineBucket(run.engine?.name))) return false;
       if (methods.length && !methods.includes(methodOf(run.simulation_method))) return false;
       if ((run.completeness_score ?? 0) < minQ) return false;
+      // A run without a trajectory cannot be rendered or analysed; separating
+      // those is the difference between a simulation and a bundle of inputs.
+      if (hasTrajectory && !((run.artifact_counts?.trajectory ?? 0) > 0)) return false;
       return true;
     });
 
@@ -172,11 +176,11 @@ export const DatalakePage: React.FC = () => {
       return Number.isNaN(value) ? -Infinity : value;
     };
     return rows.sort((a, b) => (newestFirst ? time(b) - time(a) : time(a) - time(b)));
-  }, [searched, engines, methods, minQ, projectFilter, newestFirst]);
+  }, [searched, engines, methods, minQ, hasTrajectory, projectFilter, newestFirst]);
 
   const projectCount = new Set(filtered.map((r) => r.project_name)).size;
   const ensembleCount = new Set(filtered.map((r) => r.ensemble).filter(Boolean)).size;
-  const activeCount = engines.length + methods.length + (minQ ? 1 : 0) + (projectFilter ? 1 : 0);
+  const activeCount = engines.length + methods.length + (minQ ? 1 : 0) + (projectFilter ? 1 : 0) + (hasTrajectory ? 1 : 0);
   const hasActive = activeCount > 0;
 
   const perPage = 20;
@@ -257,8 +261,40 @@ export const DatalakePage: React.FC = () => {
         }}
       >
         <div style={{ padding: `${rowPad} 16px`, minWidth: 0 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: rowFont, fontWeight: 500, color: link, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {run.run_name}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: rowFont, fontWeight: 500, color: link, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {run.run_name}
+            </span>
+            {(() => {
+              const trajectories = run.artifact_counts?.trajectory ?? 0;
+              const inputs = run.artifact_counts?.input ?? 0;
+              const label = trajectories > 0 ? `traj ×${trajectories}` : inputs > 0 ? 'inputs only' : null;
+              if (!label) return null;
+              const isTrajectory = trajectories > 0;
+              return (
+                <span
+                  title={
+                    isTrajectory
+                      ? `${trajectories} trajectory file(s) — this run can be rendered`
+                      : `${inputs} input file(s) and no trajectory — nothing to render or analyse in 3D`
+                  }
+                  style={{
+                    flex: 'none',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: 9.5,
+                    fontWeight: 600,
+                    letterSpacing: '0.02em',
+                    padding: '1px 6px',
+                    borderRadius: 999,
+                    border: `1px solid ${hovered ? 'rgba(255,255,255,0.55)' : isTrajectory ? 'var(--border-strong)' : 'var(--warning-500, #b45309)'}`,
+                    color: hovered ? '#fff' : isTrajectory ? 'var(--fg-muted)' : 'var(--warning-600, #92400e)',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {label}
+                </span>
+              );
+            })()}
           </div>
           {!compact && (
             <div style={{ fontSize: 11, color: muted, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -475,6 +511,22 @@ export const DatalakePage: React.FC = () => {
                   count={searched.filter((r) => methodOf(r.simulation_method) === code).length}
                 />
               ))}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span style={EYEBROW}>Contents</span>
+              <FilterCheck
+                checked={hasTrajectory}
+                onClick={() => setHasTrajectory((value) => !value)}
+                label="Has a trajectory"
+                count={searched.filter((r) => (r.artifact_counts?.trajectory ?? 0) > 0).length}
+              />
+              <FilterCheck
+                checked={!hasTrajectory}
+                onClick={() => setHasTrajectory(false)}
+                label="Everything"
+                count={searched.length}
+              />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

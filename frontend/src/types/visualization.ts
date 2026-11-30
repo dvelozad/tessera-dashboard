@@ -115,6 +115,8 @@ export interface SimulationRun {
   lj_length_nm?: number | null;
   lj_time_ps?: number | null;
   time_is_manual?: boolean;
+  /** How many artifacts of each kind the run holds, keyed by type. */
+  artifact_counts?: Record<string, number>;
   // Organisation: the project and campaign a run belongs to, plus its labels.
   project_id?: number | null;
   project_name?: string | null;

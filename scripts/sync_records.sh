@@ -48,7 +48,7 @@ done
 
 # Imported runs have no preview yet. Build a few per tick so the dashboard
 # fills in on its own without hammering Drive.
-"$PYTHON" -m mddatalake.cli.main previews --limit "${TESSERA_PREVIEWS_PER_TICK:-2}" 2>&1 \
+"$PYTHON" -m mddatalake.cli.main previews --limit "${TESSERA_PREVIEWS_PER_TICK:-25}" 2>&1 \
     | sed "s|^|$(date -Is) |"
 
 # Fill in what the import could not: re-parse the stored logs of newly
