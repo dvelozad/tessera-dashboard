@@ -144,7 +144,10 @@ class PreviewExtractionService:
                 atom_type_mapping = artifact.simulation_run.atom_type_mapping
 
                 frames_written = 0
-                last_error: Exception | None = None
+                # Keep every failure, best-ranked first: the thrown message
+                # should name the structure that *should* have worked, not
+                # whichever file happened to be tried last.
+                errors: list[str] = []
                 for candidate in topology_artifacts[:4]:
                     topology_path = temp_dir / candidate.file_name
                     try:
@@ -164,7 +167,7 @@ class PreviewExtractionService:
                         )
                         break
                     except Exception as candidate_error:  # noqa: BLE001
-                        last_error = candidate_error
+                        errors.append(f"{candidate.file_name}: {candidate_error}")
                         logger.info(
                             f"Artifact {artifact.id}: {candidate.file_name} did not fit "
                             f"the trajectory ({candidate_error})"
@@ -172,8 +175,8 @@ class PreviewExtractionService:
                         continue
                 else:
                     raise ValueError(
-                        "No topology in this run matches the trajectory "
-                        f"(last error: {last_error})"
+                        "No structure in this run opens with the trajectory — "
+                        + " | ".join(errors)
                     )
                 # Upload the still, and the animation when there is one. Both
                 # share a base name built from their checksums, so a

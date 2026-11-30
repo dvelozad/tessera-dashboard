@@ -144,11 +144,29 @@ def lammps_composition(path: Path, max_lines: int = 5_000_000) -> str | None:
         return "coarse-grained (unit masses)"
 
     by_element: dict[str, int] = {}
+    immovable = 0
     for atom_type, count in counts.items():
-        element = element_from_mass(masses.get(atom_type, 0.0))
+        mass = masses.get(atom_type, 0.0)
+        # A frozen group is usually written with an enormous mass (1e9) so it
+        # cannot move. It is not an element, and calling it "X" buries the one
+        # thing that matters about it.
+        if mass > 1000:
+            immovable += count
+            continue
+        element = element_from_mass(mass)
         by_element[element] = by_element.get(element, 0) + count
 
-    ordered = sorted(by_element.items(), key=lambda item: (-item[1], item[0]))
-    return "".join(
+    # Hill order: carbon, hydrogen, then alphabetical — the convention a reader
+    # of a formula expects.
+    def hill_key(element: str) -> tuple[int, str]:
+        if element in ("C", "H"):
+            return (0 if element == "C" else 1, "")
+        return (2, element)
+
+    ordered = sorted(by_element.items(), key=lambda item: hill_key(item[0]))
+    formula = "".join(
         f"{element}{count if count > 1 else ''}" for element, count in ordered
     )
+    if immovable:
+        formula += f" + {immovable:,} frozen sites"
+    return formula or f"{sum(counts.values())} atoms"
