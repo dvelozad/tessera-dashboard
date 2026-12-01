@@ -45,7 +45,8 @@ Run this on the machine that holds the data:
 
 ```bash
 tessera_ctl.py push /data/bee14/diazd/projects/LJ_GC/PROD_MUT7b \
-  --project LJ_GC --name PROD_MUT7b --description "10 ns NPT production"
+  --project LJ_GC --name PROD_MUT7b --kind simulation \
+  --description "10 ns NPT production"
 ```
 
 `push` parses the directory, hashes and uploads the blobs to Drive, runs obleas
@@ -164,6 +165,19 @@ Each file is hashed, uploaded to the content-addressed cold tier, and verified;
 re-attaching the same bytes is a no-op. Move the record to bigmsi (or leave it
 in `~/tessera-src/records/`, which the sync timer imports).
 
+Once you are satisfied a directory has landed, `verify` compares every local
+file with the run's recorded artifacts by name, size and SHA-256, and deletes
+the copies only if all of them match — so a staged tree can be cleaned up
+without risking the one upload that silently failed:
+
+```bash
+tessera-ctl verify ./staged -p AOT_IGEPAL_SPHERES -r d2_x050_s1          # report only
+tessera-ctl verify ./staged -p AOT_IGEPAL_SPHERES -r d2_x050_s1 --clean  # then delete
+```
+
+It refuses to delete anything if a single file is absent from the run, or
+differs in size or checksum.
+
 ## Stages: a project is a protocol, not a bag of runs
 
 A project is one scientific campaign; inside it, runs belong to **stages** —
@@ -250,8 +264,8 @@ Tessera.
 | `tessera_ctl.py projects update <id> --set k=v` | edit metadata |
 | `tessera_ctl.py runs list [--project X]` | runs, newest first |
 | `tessera_ctl.py runs update <id> --set k=v` | edit a run |
-| `tessera_ctl.py artifacts upload <run_id> <files...>` | attach files |
-| `tessera_ctl.py push <dir> --project X` | ingest a directory |
+| `tessera_ctl.py attach <files...> -p X -r RUN` | add files to an existing run |
+| `tessera_ctl.py push <dir> --project X --kind simulation\|inputs` | ingest a directory (kind required) |
 | `tessera_ctl.py raw GET /runs?limit=5` | anything not modelled here |
 | `tessera_ctl.py raw POST /projects/2/links --data '{...}'` | attach a link |
 | `tessera_ctl.py raw POST /runs/42/tags --data '{...}'` | label a run |

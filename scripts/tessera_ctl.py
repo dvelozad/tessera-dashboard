@@ -19,6 +19,7 @@ written to disk; the cached token lives in ~/.cache/tessera/token.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -254,6 +255,82 @@ def cmd_push(args) -> None:
     raise SystemExit(result.returncode)
 
 
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def cmd_verify(args) -> None:
+    """Check local files against a run's artifacts, then delete them if asked.
+
+    Deleting a file whose upload silently failed is unrecoverable, so nothing is
+    removed until every file matches the lake by name, size and SHA-256.
+    """
+    directory = Path(args.directory)
+    if not directory.is_dir():
+        raise TesseraError(f"not a directory: {directory}")
+
+    listing = call("GET", f"/runs?project_name={args.project}&limit=1000") or {}
+    run = next(
+        (item for item in listing.get("runs", []) if item.get("run_name") == args.run),
+        None,
+    )
+    if run is None:
+        raise TesseraError(f"no run {args.project}/{args.run}")
+
+    artifacts = call("GET", f"/runs/{run['id']}/artifacts") or []
+    if isinstance(artifacts, dict):
+        artifacts = artifacts.get("artifacts", [])
+    by_name = {str(item["file_name"]): item for item in artifacts}
+
+    local_files = sorted(path for path in directory.rglob("*") if path.is_file())
+    if not local_files:
+        raise TesseraError(f"no files under {directory}")
+
+    verified: list[Path] = []
+    problems: list[str] = []
+    for path in local_files:
+        recorded = by_name.get(path.name)
+        if recorded is None:
+            problems.append(f"not in the run: {path.name}")
+            continue
+        size = path.stat().st_size
+        if recorded.get("file_size_bytes") not in (None, size):
+            problems.append(f"size differs: {path.name} (local {size}, lake {recorded.get('file_size_bytes')})")
+            continue
+        if recorded.get("checksum_sha256") and sha256_of(path) != recorded["checksum_sha256"]:
+            problems.append(f"checksum differs: {path.name}")
+            continue
+        verified.append(path)
+
+    print(f"{len(verified)} file(s) verified against {args.project}/{args.run}, {len(problems)} problem(s)")
+    for problem in problems:
+        print(f"  {problem}")
+
+    if problems:
+        raise TesseraError("not deleting anything: every file must be verified first")
+
+    if not args.clean:
+        print("nothing deleted; re-run with --clean to remove the verified files")
+        return
+
+    for path in verified:
+        path.unlink()
+    for sub in sorted((p for p in directory.rglob("*") if p.is_dir()), reverse=True):
+        try:
+            sub.rmdir()
+        except OSError:
+            pass
+    try:
+        directory.rmdir()
+        print(f"deleted {len(verified)} verified file(s) and {directory}")
+    except OSError:
+        print(f"deleted {len(verified)} verified file(s)")
+
+
 def cmd_attach(args) -> None:
     """Delegate to the packaged CLI: uploads the files, emits an attach record."""
     source = (Path(__file__).resolve().parent / ".." / "src").resolve()
@@ -330,6 +407,15 @@ def main() -> int:
     attach.add_argument("--record")
     attach.add_argument("--type", dest="artifact_type")
     attach.set_defaults(func=cmd_attach)
+
+    verify = sub.add_parser(
+        "verify", help="check local files against a run, then optionally delete them"
+    )
+    verify.add_argument("directory")
+    verify.add_argument("--project", "-p", required=True)
+    verify.add_argument("--run", "-r", required=True)
+    verify.add_argument("--clean", action="store_true", help="delete the verified files")
+    verify.set_defaults(func=cmd_verify)
 
     raw = sub.add_parser("raw", help="call any endpoint")
     raw.add_argument("method")

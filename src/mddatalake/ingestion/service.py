@@ -403,8 +403,8 @@ class IngestionService:
                 logger.warning(f"Dropping out-of-range {field}={value} for {run_name}")
                 metadata[field] = None
 
-        # A record may state what it is; otherwise the files decide. An entry
-        # with a trajectory is a simulation, one without is an input bundle.
+        # A record may state what it is; otherwise the files decide. A real
+        # trajectory or thermodynamic output means a run happened.
         entry_kind = metadata.get("entry_kind")
         if entry_kind not in ("simulation", "inputs"):
             # A single-frame reference dump (``*_frame.trr``) is an input, not
@@ -415,7 +415,11 @@ class IngestionService:
                 and "_frame." not in str(item.get("file_name", "")).lower()
                 for item in artifacts_data
             )
-            entry_kind = "simulation" if has_trajectory else "inputs"
+            # Observables mean a run happened, even when its trajectory was not
+            # kept: a calibration run filed without coordinates is still a
+            # simulation. An input bundle produces neither.
+            has_observables = bool(metadata.get("thermodynamic_data"))
+            entry_kind = "simulation" if (has_trajectory or has_observables) else "inputs"
         metadata["entry_kind"] = entry_kind
 
         run = SimulationRun(

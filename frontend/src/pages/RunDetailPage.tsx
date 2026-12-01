@@ -266,9 +266,10 @@ export const RunDetailPage: React.FC = () => {
           <div className="rdp-viewer">
             <div className="rdp-viewer__stage">
               <div className="rdp-viewer__pattern" />
-              {/* An input bundle has nothing to render, so it gets no viewer
-                  and no pointless request: it says what it is instead. */}
-              {run.entry_kind === 'inputs' ? (
+              {/* No viewer where nothing can be drawn: an input bundle is filed
+                  to be read, and a run whose trajectory was not kept cannot be
+                  rendered either. Both say so instead of requesting a preview. */}
+              {run.entry_kind === 'inputs' || (run.artifact_counts?.trajectory ?? 0) === 0 ? (
                 <div
                   style={{
                     position: 'absolute',
@@ -283,11 +284,12 @@ export const RunDetailPage: React.FC = () => {
                   }}
                 >
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.55)' }}>
-                    INPUT BUNDLE
+                    {run.entry_kind === 'inputs' ? 'INPUT BUNDLE' : 'NO TRAJECTORY FILED'}
                   </span>
                   <span style={{ fontSize: 15, color: '#fff', maxWidth: '38ch', lineHeight: 1.5 }}>
-                    This entry holds inputs, decks and gates rather than a simulation —
-                    there is no trajectory to render.
+                    {run.entry_kind === 'inputs'
+                      ? 'This entry holds inputs, decks and gates rather than a simulation — there is no trajectory to render.'
+                      : 'This run was filed without its coordinates, so there is nothing to draw. Its thermodynamics and analyses are below.'}
                   </span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
                     {artifacts.length} file{artifacts.length === 1 ? '' : 's'} in the Artifacts tab
