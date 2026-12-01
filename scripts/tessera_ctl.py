@@ -198,8 +198,9 @@ def cmd_runs(args) -> None:
 def cmd_upload(args) -> None:
     if os.environ.get("TESSERA_SSH"):
         raise TesseraError(
-            "artifacts upload needs the file on the server side; "
-            "use `push <dir>` on the host that holds the data instead."
+            "artifacts upload needs the file on the server side; use "
+            "`attach --project P --run R <files>` here, which uploads from this "
+            "host and registers the files on the existing run."
         )
     token = login()
     files = [Path(item) for item in args.files]
@@ -247,6 +248,31 @@ def cmd_push(args) -> None:
         command += ["--description", args.description]
     if args.record:
         command += ["--record", args.record]
+    if getattr(args, "kind", None):
+        command += ["--kind", args.kind]
+    result = subprocess.run(command, env=env)
+    raise SystemExit(result.returncode)
+
+
+def cmd_attach(args) -> None:
+    """Delegate to the packaged CLI: uploads the files, emits an attach record."""
+    source = (Path(__file__).resolve().parent / ".." / "src").resolve()
+    env = dict(os.environ)
+    env["PYTHONPATH"] = f"{source}:{env.get('PYTHONPATH', '')}"
+    interpreter = os.environ.get("TESSERA_PUSH_PYTHON")
+    if not interpreter:
+        candidate = Path.home() / "tessera-src" / ".venv" / "bin" / "python"
+        interpreter = str(candidate) if candidate.is_file() else sys.executable
+    command = [
+        interpreter, "-m", "mddatalake.cli.main", "attach",
+        *args.files,
+        "--project", args.project,
+        "--run", args.run,
+    ]
+    if args.record:
+        command += ["--record", args.record]
+    if getattr(args, "artifact_type", None):
+        command += ["--type", args.artifact_type]
     result = subprocess.run(command, env=env)
     raise SystemExit(result.returncode)
 
@@ -292,7 +318,18 @@ def main() -> int:
     push.add_argument("--name")
     push.add_argument("--description")
     push.add_argument("--record")
+    push.add_argument("--kind", required=True, choices=["simulation", "inputs"])
     push.set_defaults(func=cmd_push)
+
+    attach = sub.add_parser(
+        "attach", help="add files to a run that already exists (needs the Tessera package)"
+    )
+    attach.add_argument("files", nargs="+")
+    attach.add_argument("--project", "-p", required=True)
+    attach.add_argument("--run", "-r", required=True)
+    attach.add_argument("--record")
+    attach.add_argument("--type", dest="artifact_type")
+    attach.set_defaults(func=cmd_attach)
 
     raw = sub.add_parser("raw", help="call any endpoint")
     raw.add_argument("method")

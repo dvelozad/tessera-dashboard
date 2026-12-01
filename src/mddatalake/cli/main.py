@@ -125,6 +125,43 @@ def push(
     )
 
 
+@app.command()
+def attach(
+    files: list[Path] = typer.Argument(..., help="Files to add to the run"),
+    project: str = typer.Option(..., "--project", "-p", help="Project the run belongs to"),
+    run: str = typer.Option(..., "--run", "-r", help="Name of the existing run"),
+    record: Path = typer.Option(
+        None, "--record", help="Where to write the record (default <run>.attach.json)"
+    ),
+    artifact_type: str = typer.Option(
+        None, "--type", help="Force one artifact type instead of inferring from the suffix"
+    ),
+    source: str = typer.Option(None, "--source", help="Provenance label for these files"),
+):
+    """
+    Add files to a run that is already in the lake.
+
+    Uploads from this machine to the cold tier and emits a record the server
+    imports, so a derived result made after filing can be attached from the
+    host that holds it.
+
+    Example:
+        tessera attach dynamics.json -p AOT_IGEPAL_SPHERES -r d2_x050_s1
+    """
+    from mddatalake.cli.commands.attach import attach_command
+
+    asyncio.run(
+        attach_command(
+            project_name=project,
+            run_name=run,
+            files=files,
+            record_path=record,
+            artifact_type=artifact_type,
+            source_label=source,
+        )
+    )
+
+
 @app.command("import")
 def import_record(
     record: Path = typer.Argument(..., help="JSON record produced by `tessera push`"),

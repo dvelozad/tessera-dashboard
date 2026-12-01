@@ -25,6 +25,11 @@ async def import_command(record: Path, run_name: str | None = None) -> int:
     project_name = payload["project"]
     name = run_name or payload["run"]
 
+    # An attach record adds files to a run that already exists; the blobs are
+    # already on the cold tier, so only the rows are missing.
+    if payload.get("record_kind") == "attach":
+        return await _attach_artifacts(session_factory=AsyncSessionLocal, payload=payload)
+
     analyses = payload.get("analyses") or []
 
     async with AsyncSessionLocal() as session:
@@ -104,3 +109,72 @@ async def _store_analyses(session, run_id: int, analyses: list[dict]) -> int:
         series.append(AnalysisSeries.from_record(payload))
 
     return await store_series(session, run_id, series)
+
+
+async def _attach_artifacts(session_factory, payload: dict) -> int:
+    """Create artifact rows for files attached to an existing run."""
+    from sqlalchemy import select
+
+    from mddatalake.core.enums import ArtifactType
+    from mddatalake.db.models import Artifact, Project, SimulationRun
+
+    project_name = payload["project"]
+    run_name = payload["run"]
+
+    async with session_factory() as session:
+        run = (
+            await session.execute(
+                select(SimulationRun)
+                .join(Project, Project.id == SimulationRun.project_id)
+                .where(Project.name == project_name, SimulationRun.run_name == run_name)
+            )
+        ).scalar_one_or_none()
+
+        if run is None:
+            console.print(
+                f"[red]No run {project_name}/{run_name}: attach needs the run to exist[/red]"
+            )
+            return 1
+
+        existing = {
+            (a.file_name, a.checksum_sha256)
+            for a in (
+                await session.execute(
+                    select(Artifact).where(Artifact.simulation_run_id == run.id)
+                )
+            ).scalars().all()
+        }
+
+        added = 0
+        for item in payload["artifacts"]:
+            if (item["file_name"], item["checksum_sha256"]) in existing:
+                continue
+            try:
+                artifact_type = ArtifactType(str(item["artifact_type"]).lower())
+            except ValueError:
+                artifact_type = ArtifactType.OTHER
+
+            session.add(
+                Artifact(
+                    simulation_run_id=run.id,
+                    file_name=item["file_name"],
+                    file_path=item.get("file_path"),
+                    artifact_type=artifact_type,
+                    storage_key=item["storage_key"],
+                    checksum_sha256=item["checksum_sha256"],
+                    file_size_bytes=item.get("file_size_bytes"),
+                    compression=item.get("compression"),
+                    # The blobs were pushed from the host that holds them.
+                    storage_state="stored",
+                )
+            )
+            added += 1
+
+        await session.commit()
+
+    console.print(
+        f"[green]Attached {added} file(s) to {project_name}/{run_name}[/green]"
+        if added
+        else f"[yellow]Nothing new to attach to {project_name}/{run_name}[/yellow]"
+    )
+    return 0

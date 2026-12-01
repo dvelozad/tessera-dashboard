@@ -145,6 +145,25 @@ and not an exchange or build log. On the server,
 `scripts/enrich_runs.py --run-id <id>` re-parses stored logs after the fact —
 but it can only recover what was actually saved.
 
+## Adding files to a run that already exists
+
+`push` creates a run and needs the engine files. A result produced *after* the
+run was filed — an analysis JSON, a processed table, the data behind a figure —
+belongs to that run, not to a new one. On a host that reaches the server only
+over SSH, `artifacts upload` cannot help (it needs the file server-side); use
+`attach`, which uploads the bytes from here and emits a record the server
+imports, exactly as `push` does:
+
+```bash
+tessera attach dynamics.json escape.json \
+    -p AOT_IGEPAL_SPHERES -r d2_x050_s1 --record d2_x050_s1.attach.json
+tessera-ctl attach dynamics.json -p AOT_IGEPAL_SPHERES -r d2_x050_s1   # same, from pckr258
+```
+
+Each file is hashed, uploaded to the content-addressed cold tier, and verified;
+re-attaching the same bytes is a no-op. Move the record to bigmsi (or leave it
+in `~/tessera-src/records/`, which the sync timer imports).
+
 ## Stages: a project is a protocol, not a bag of runs
 
 A project is one scientific campaign; inside it, runs belong to **stages** —
